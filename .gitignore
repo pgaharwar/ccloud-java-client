@@ -1,0 +1,7 @@
+client.properties
+target/
+.idea/
+*.iml
+*.log
+.env
+.DS_Store
