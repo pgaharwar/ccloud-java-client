@@ -1,0 +1,23 @@
+[
+  {"schema_version": 2},
+  {"event_id": ""},
+  {"event_id": 17},
+  {"run_id": null},
+  {"run_id": " "},
+  {"request_id": "bad id"},
+  {"received_at": "2026-02-30T00:00:00.123456Z"},
+  {"received_at": "2026-12-15T19:00:00.123Z"},
+  {"received_at": "2026-12-15T19:00:00.123000+00:00"},
+  {"received_at": 123},
+  {"exchange_id": 0},
+  {"publisher_id": "7001"},
+  {"publisher_id": 1.25},
+  {"region": ""},
+  {"service_version": " "},
+  {"deadline_ms": 10001},
+  {"duration_ms": -1},
+  {"duration_ms": null},
+  {"outcome": "UNRECOGNIZED"},
+  {"outcome": 1},
+  {"extra": true}
+]

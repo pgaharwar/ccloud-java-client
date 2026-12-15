@@ -1,0 +1,5 @@
+# Copy to client.properties only if you don't already have the writer configuration.
+bootstrap.servers=<bootstrap-host>:9092
+security.protocol=SASL_SSL
+sasl.mechanism=PLAIN
+sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="<writer-key>" password="<writer-secret>";

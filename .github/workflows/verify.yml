@@ -1,0 +1,26 @@
+name: Verify producer
+on:
+  push:
+    branches: [main, 'feat/rtb-event-producer']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -ntp clean verify
+      - run: mvn -B -ntp dependency:tree -Dincludes=org.apache.kafka:kafka-clients
+      - run: |
+          python3 -m pip install 'jsonschema[format]==4.25.1'
+          python3 contracts/check_examples.py
