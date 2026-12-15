@@ -4,8 +4,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.pgaharwar.rtb.event.BidRequestResultV1;
 import com.pgaharwar.rtb.publish.EventPublisher;
+import com.pgaharwar.rtb.publish.PublishReceipt;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import org.apache.kafka.common.KafkaException;
 import org.springframework.http.MediaType;
@@ -22,6 +28,16 @@ public class EventController {
         this.publisher = publisher;
     }
 
+    @Operation(summary = "Publish one bid request result to Kafka",
+            description = "TIMEOUT ends at the deadline. All other outcomes finish before it. Each execution sends a new record.")
+    @ApiResponse(responseCode = "200", description = "Kafka acknowledged the record",
+            content = @Content(schema = @Schema(implementation = PublishReceipt.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid event, no send attempted",
+            content = @Content(schema = @Schema(implementation = ApiExceptionHandler.InvalidEvent.class)))
+    @ApiResponse(responseCode = "503", description = "Delivery unconfirmed",
+            content = @Content(schema = @Schema(implementation = Failure.class)))
+    @ApiResponse(responseCode = "504", description = "Timeout. Check the event ID before retrying.",
+            content = @Content(schema = @Schema(implementation = Failure.class)))
     @PostMapping(path = "/api/v1/events", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public CompletableFuture<ResponseEntity<?>> publish(@Valid @RequestBody BidRequestResultV1 event) {
@@ -45,5 +61,5 @@ public class EventController {
         return ResponseEntity.status(503).body(new Failure(eventId, "PUBLISH_FAILED", "UNCONFIRMED"));
     }
 
-    record Failure(String eventId, String error, String delivery) {}
+    record Failure(@JsonProperty("event_id") String eventId, String error, String delivery) {}
 }

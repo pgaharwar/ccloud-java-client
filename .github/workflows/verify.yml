@@ -20,6 +20,3 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B -ntp clean verify
-      - run: |
-          python3 -m pip install 'jsonschema==4.25.1'
-          python3 contracts/check_examples.py

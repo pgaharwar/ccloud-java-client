@@ -15,8 +15,7 @@ mvn clean verify
 
 Tests start a temporary Kafka broker, bind the API on loopback and inspect actual record
 bytes with a test-only probe. They require no cloud account or local credentials.
-CI also runs `python3 contracts/check_examples.py` with the Python jsonschema package
-to check the wire examples independently.
+The same Maven build checks the generated OpenAPI request against the saved smoke event.
 
 ## Publish one event
 
@@ -29,12 +28,16 @@ The file is ignored by Git. Keep reader credentials separate.
 mvn spring-boot:run
 ```
 
-From another terminal in the repository root, run the following **once** to publish to
-the configured cluster. The endpoint is local and unauthenticated. Keep it on loopback.
+Choose **one** way to send the saved event. Each execution can add a new Kafka record.
+The service is unauthenticated. Keep it on loopback.
+
+- Open [Swagger UI](http://127.0.0.1:8080/swagger-ui/index.html), expand `POST /api/v1/events`,
+  select **Try it out**, keep the example and click **Execute** once.
+- Or run this command once from a second terminal at the repository root.
 
 ```sh
 curl -i -H 'Content-Type: application/json' \
-  --data-binary @data/smoke-v1.json \
+  --data-binary @src/main/resources/smoke-v1.json \
   http://127.0.0.1:8080/api/v1/events
 ```
 
@@ -52,8 +55,10 @@ retries. Business-level replay still requires downstream deduplication.
 
 ## Contract decisions
 
-See the [v1 schema](contracts/bid-request-result-v1.schema.json), [example request](data/smoke-v1.json)
-and [compact wire example](data/smoke-v1.golden.json). The file’s final newline is excluded
+[BidRequestResultV1](src/main/java/com/pgaharwar/rtb/event/BidRequestResultV1.java) defines
+the event. Springdoc generates [OpenAPI](http://127.0.0.1:8080/v3/api-docs) from the Java API.
+See the [example request](src/main/resources/smoke-v1.json)
+and [compact wire example](src/test/resources/smoke-v1.golden.json). The file’s final newline is excluded
 from the Kafka value.
 
 - `event_id` identifies an immutable observation and is the UTF-8 Kafka key. `request_id` links

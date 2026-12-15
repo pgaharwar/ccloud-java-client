@@ -5,8 +5,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.test.EmbeddedKafkaKraftBroker;
@@ -57,18 +56,43 @@ class ProducerIntegrationTest {
         BROKER.destroy();
     }
 
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(30));
+    }
+
     private HttpResponse<String> post(String body) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/events"))
-                .header("Content-Type", "application/json")
-                .timeout(Duration.ofSeconds(30))
+        var request = request("/api/v1/events").header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    private static String fixture(String name) throws java.io.IOException {
+        return new ClassPathResource(name).getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void swaggerDocumentsTheActualWireFieldsAndSmokeRequest() throws Exception {
+        var ui = client.send(request("/swagger-ui/index.html").build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(ui.statusCode()).isEqualTo(200);
+        var docs = client.send(request("/v3/api-docs").build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(docs.statusCode()).as(docs.body()).isEqualTo(200);
+        var api = mapper.readTree(docs.body());
+        var post = api.at("/paths/~1api~1v1~1events/post");
+        assertThat(post.path("responses").propertyNames()).contains("200", "400", "503", "504");
+        var schema = api.at("/components/schemas/BidRequestResultV1");
+        var sample = mapper.readTree(fixture("smoke-v1.json"));
+        assertThat(schema.path("example")).isEqualTo(sample);
+        assertThat(schema.path("properties").propertyNames()).containsExactlyInAnyOrderElementsOf(sample.propertyNames());
+        ObjectNode required = (ObjectNode) sample.deepCopy();
+        required.remove("run_id");
+        assertThat(schema.path("required").valueStream().map(node -> node.asString()).toList())
+                .containsExactlyInAnyOrderElementsOf(required.propertyNames());
+    }
+
     @Test
     void sendsOnlyValidEventsWithAndWithoutRunId() throws Exception {
-        String smoke = Files.readString(Path.of("data/smoke-v1.json"));
-        String golden = Files.readString(Path.of("data/smoke-v1.golden.json")).stripTrailing();
+        String smoke = fixture("smoke-v1.json");
+        String golden = fixture("smoke-v1.golden.json").stripTrailing();
         var event = mapper.readValue(smoke, BidRequestResultV1.class);
         assertThat(mapper.writeValueAsString(event)).isEqualTo(golden);
         assertThat(mapper.readValue(golden, BidRequestResultV1.class)).isEqualTo(event);
@@ -97,7 +121,7 @@ class ProducerIntegrationTest {
     }
 
     private void checkInvalidRequests(ObjectNode valid) throws Exception {
-        for (var patch : mapper.readTree(Files.readString(Path.of("contracts/invalid-fields.json")))) {
+        for (var patch : mapper.readTree(fixture("invalid-fields.json"))) {
             ObjectNode bad = valid.deepCopy();
             bad.setAll((ObjectNode) patch);
             assertRejected(bad.toString());
