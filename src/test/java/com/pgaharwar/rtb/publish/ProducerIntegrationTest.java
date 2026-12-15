@@ -1,5 +1,6 @@
 package com.pgaharwar.rtb.publish;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -66,7 +67,7 @@ class ProducerIntegrationTest {
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    private static String fixture(String name) throws java.io.IOException {
+    private static String fixture(String name) throws IOException {
         return new ClassPathResource(name).getContentAsString(StandardCharsets.UTF_8);
     }
 
@@ -79,14 +80,15 @@ class ProducerIntegrationTest {
         var api = mapper.readTree(docs.body());
         var post = api.at("/paths/~1api~1v1~1events/post");
         assertThat(post.path("responses").propertyNames()).contains("200", "400", "503", "504");
-        var schema = api.at("/components/schemas/BidRequestResultV1");
+        var ref = post.at("/requestBody/content/application~1json/schema/$ref").asString();
+        assertThat(ref).isEqualTo("#/components/schemas/BidRequestResultV1");
+        var schema = api.at(ref.substring(1));
         var sample = mapper.readTree(fixture("smoke-v1.json"));
         assertThat(schema.path("example")).isEqualTo(sample);
         assertThat(schema.path("properties").propertyNames()).containsExactlyInAnyOrderElementsOf(sample.propertyNames());
-        ObjectNode required = (ObjectNode) sample.deepCopy();
-        required.remove("run_id");
+        var required = sample.propertyNames().stream().filter(name -> !name.equals("run_id")).toList();
         assertThat(schema.path("required").valueStream().map(node -> node.asString()).toList())
-                .containsExactlyInAnyOrderElementsOf(required.propertyNames());
+                .containsExactlyInAnyOrderElementsOf(required);
     }
 
     @Test

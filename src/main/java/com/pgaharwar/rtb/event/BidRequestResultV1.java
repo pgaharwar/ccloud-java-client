@@ -6,7 +6,6 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
@@ -18,8 +17,6 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 
 /** One terminal bidder decision. A retry retains the event ID and the original payload. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@JsonPropertyOrder({"schema_version", "event_id", "run_id", "request_id", "received_at",
-        "exchange_id", "publisher_id", "region", "service_version", "deadline_ms", "duration_ms", "outcome"})
 public record BidRequestResultV1(
         @JsonProperty(value = "schema_version", required = true) @Min(1) @Max(1) int schemaVersion,
         @JsonProperty("event_id") @NotNull @Pattern(regexp = "[a-z0-9-]{1,64}") String eventId,
