@@ -7,7 +7,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import com.fasterxml.jackson.annotation.OptBoolean;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -26,8 +25,8 @@ public record BidRequestResultV1(
         @JsonDeserialize(using = EventJson.RunIdDeserializer.class)
         @Pattern(regexp = "[a-z0-9-]{1,40}") String runId,
         @NotNull @Pattern(regexp = "[a-z0-9-]{1,80}") String requestId,
-        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "uuuu-MM-dd'T'HH:mm:ss.SSSSSS'Z'",
-                timezone = "UTC", lenient = OptBoolean.FALSE)
+        @JsonFormat(pattern = EventJson.UTC_MICROS, timezone = "UTC", shape = JsonFormat.Shape.STRING)
+        @JsonDeserialize(using = EventJson.ReceivedAtDeserializer.class)
         @NotNull Instant receivedAt,
         @Positive int exchangeId,
         @Positive long publisherId,
