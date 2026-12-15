@@ -2,6 +2,7 @@ package com.pgaharwar.rtb.event;
 
 import java.time.Instant;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
@@ -34,6 +35,7 @@ public record BidRequestResultV1(
 ) {
     public enum Outcome { BID, NO_BID, ERROR, TIMEOUT }
 
+    @JsonIgnore
     @AssertTrue(message = "TIMEOUT must end at the deadline; other outcomes must finish before it")
     public boolean isTimingValid() {
         return outcome == Outcome.TIMEOUT ? durationMs == deadlineMs : durationMs < deadlineMs;
