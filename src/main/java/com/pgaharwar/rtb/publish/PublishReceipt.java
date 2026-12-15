@@ -1,8 +1,8 @@
 package com.pgaharwar.rtb.publish;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import org.apache.kafka.clients.producer.RecordMetadata;
 import com.pgaharwar.rtb.event.BidRequestResultV1;
+import org.apache.kafka.clients.producer.RecordMetadata;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PublishReceipt(String eventId, String runId, String topic, int partition, long offset, String status) {

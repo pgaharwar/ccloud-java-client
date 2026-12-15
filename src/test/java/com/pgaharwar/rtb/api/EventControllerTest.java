@@ -1,23 +1,20 @@
 package com.pgaharwar.rtb.api;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeoutException;
 
 import com.pgaharwar.rtb.event.BidRequestResultV1;
-import com.pgaharwar.rtb.event.EventJson;
+import com.pgaharwar.rtb.event.BidRequestResultV1.Outcome;
 import com.pgaharwar.rtb.publish.PublishReceipt;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class EventControllerTest {
-    private final BidRequestResultV1 event = new EventJson().jsonMapper()
-            .readValue(Files.readAllBytes(Path.of("data/smoke-v1.json")), BidRequestResultV1.class);
-
-    EventControllerTest() throws Exception {}
+    private final BidRequestResultV1 event = new BidRequestResultV1(1, "event-1", null, "request-1",
+            Instant.EPOCH, 1, 1, "us-east-1", "1.0", 100, 100, Outcome.TIMEOUT);
 
     @Test
     void pendingDeliveryCannotProduceAnEarlySuccess() {

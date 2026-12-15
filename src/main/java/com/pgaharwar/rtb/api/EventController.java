@@ -6,8 +6,8 @@ import java.util.concurrent.TimeoutException;
 
 import com.pgaharwar.rtb.event.BidRequestResultV1;
 import com.pgaharwar.rtb.publish.EventPublisher;
-import com.pgaharwar.rtb.publish.PublishReceipt;
 import jakarta.validation.Valid;
+import org.apache.kafka.common.KafkaException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,26 +25,24 @@ public class EventController {
     @PostMapping(path = "/api/v1/events", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public CompletableFuture<ResponseEntity<?>> publish(@Valid @RequestBody BidRequestResultV1 event) {
-        CompletableFuture<PublishReceipt> send;
         try {
-            send = publisher.publish(event);
-        } catch (RuntimeException failure) {
-            // Metadata lookup and buffer allocation can fail before send returns a future.
-            send = CompletableFuture.failedFuture(failure);
+            return publisher.publish(event).orTimeout(18, TimeUnit.SECONDS)
+                    .handle((receipt, failure) -> failure == null
+                            ? ResponseEntity.ok(receipt) : deliveryFailure(event.eventId(), failure));
+        } catch (KafkaException | org.springframework.kafka.KafkaException failure) {
+            // Metadata or buffer allocation can fail before Kafka returns a future.
+            return CompletableFuture.completedFuture(deliveryFailure(event.eventId(), failure));
         }
-        return send.orTimeout(18, TimeUnit.SECONDS).handle((receipt, failure) -> {
-            if (failure == null) {
-                return ResponseEntity.ok(receipt);
+    }
+
+    private static ResponseEntity<Failure> deliveryFailure(String eventId, Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof TimeoutException || cause instanceof org.apache.kafka.common.errors.TimeoutException) {
+                // A timeout cannot retract a record that the broker may have accepted.
+                return ResponseEntity.status(504).body(new Failure(eventId, "TIMEOUT", "UNKNOWN"));
             }
-            // An HTTP timeout cannot retract a record already accepted by Kafka.
-            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-                if (cause instanceof TimeoutException
-                        || cause instanceof org.apache.kafka.common.errors.TimeoutException) {
-                    return ResponseEntity.status(504).body(new Failure(event.eventId(), "TIMEOUT", "UNKNOWN"));
-                }
-            }
-            return ResponseEntity.status(503).body(new Failure(event.eventId(), "PUBLISH_FAILED", "UNCONFIRMED"));
-        });
+        }
+        return ResponseEntity.status(503).body(new Failure(eventId, "PUBLISH_FAILED", "UNCONFIRMED"));
     }
 
     record Failure(String eventId, String error, String delivery) {}

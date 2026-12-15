@@ -8,6 +8,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import tools.jackson.databind.PropertyNamingStrategies.SnakeCaseStrategy;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -18,7 +19,7 @@ public class ApiExceptionHandler {
     InvalidEvent invalidFields(MethodArgumentNotValidException failure) {
         var fields = failure.getBindingResult().getFieldErrors().stream()
                 .map(error -> error.getField().equals("timingValid") ? "duration_ms"
-                        : error.getField().replaceAll("([A-Z])", "_$1").toLowerCase(java.util.Locale.ROOT))
+                        : SnakeCaseStrategy.INSTANCE.translate(error.getField()))
                 .distinct().sorted().toList();
         return new InvalidEvent("INVALID_EVENT", fields);
     }

@@ -47,11 +47,8 @@ class ProducerIntegrationTest {
 
     static ProducerFactory<String, byte[]> producerFactory() throws Exception {
         BROKER.afterPropertiesSet();
-        var properties = ProducerConfiguration.writerProperties(ProducerConfigurationTest.testSettings());
+        var properties = ProducerConfiguration.deliveryProperties();
         properties.put("bootstrap.servers", BROKER.getBrokersAsString());
-        properties.put("security.protocol", "PLAINTEXT");
-        properties.remove("sasl.jaas.config");
-        properties.remove("sasl.mechanism");
         return new DefaultKafkaProducerFactory<>(properties);
     }
 
@@ -69,7 +66,7 @@ class ProducerIntegrationTest {
     }
 
     @Test
-    void validateThenTraceHttpThroughKafkaWithAndWithoutARunId() throws Exception {
+    void sendsOnlyValidEventsWithAndWithoutRunId() throws Exception {
         String smoke = Files.readString(Path.of("data/smoke-v1.json"));
         String golden = Files.readString(Path.of("data/smoke-v1.golden.json")).stripTrailing();
         var event = mapper.readValue(smoke, BidRequestResultV1.class);
@@ -84,31 +81,37 @@ class ProducerIntegrationTest {
             assertThat(probe.endOffsets(List.of(PARTITION)).get(PARTITION)).isZero();
 
             ObjectNode valid = (ObjectNode) mapper.readTree(smoke);
-            for (var patch : mapper.readTree(Files.readString(Path.of("contracts/invalid-fields.json")))) {
-                ObjectNode bad = valid.deepCopy();
-                bad.setAll((ObjectNode) patch);
-                assertRejected(bad.toString());
-            }
-            for (String field : valid.propertyNames()) {
-                if (field.equals("run_id")) continue;
-                ObjectNode bad = valid.deepCopy();
-                bad.remove(field);
-                assertRejected(bad.toString());
-            }
-            assertRejected(golden.replace("TIMEOUT", "BID"));
-            assertRejected(golden.replace("\"duration_ms\":100", "\"duration_ms\":99"));
-            assertRejected(golden.replaceFirst("\\{", "{\"duration_ms\":100,"));
-            assertRejected(golden + "{}");
+            checkInvalidRequests(valid);
             assertThat(probe.endOffsets(List.of(PARTITION)).get(PARTITION)).isZero();
 
-            String noRun = golden.replace("\"run_id\":\"smoke-001\",", "")
-                    .replace("smoke-001-000001", "standalone-001")
-                    .replace("TIMEOUT", "NO_BID").replace("\"duration_ms\":100", "\"duration_ms\":0");
-            assertThat(mapper.readValue(noRun, BidRequestResultV1.class).runId()).isNull();
             verifyDelivery(probe, smoke, golden, 0L);
+            ObjectNode standalone = valid.deepCopy();
+            standalone.remove("run_id");
+            standalone.put("event_id", "standalone-001").put("request_id", "req-standalone-001")
+                    .put("outcome", "NO_BID").put("duration_ms", 0)
+                    .put("received_at", "2026-12-15T19:00:00.123456Z");
+            String noRun = standalone.toString();
             verifyDelivery(probe, noRun, noRun, 1L);
             assertThat(probe.endOffsets(List.of(PARTITION)).get(PARTITION)).isEqualTo(2L);
         }
+    }
+
+    private void checkInvalidRequests(ObjectNode valid) throws Exception {
+        for (var patch : mapper.readTree(Files.readString(Path.of("contracts/invalid-fields.json")))) {
+            ObjectNode bad = valid.deepCopy();
+            bad.setAll((ObjectNode) patch);
+            assertRejected(bad.toString());
+        }
+        for (String field : valid.propertyNames()) {
+            if (field.equals("run_id")) continue;
+            ObjectNode bad = valid.deepCopy();
+            bad.remove(field);
+            assertRejected(bad.toString());
+        }
+        assertRejected(valid.deepCopy().put("outcome", "BID").toString());
+        assertRejected(valid.deepCopy().put("duration_ms", 99).toString());
+        assertRejected("{\"duration_ms\":100," + valid.toString().substring(1));
+        assertRejected(valid + "{}");
     }
 
     private void assertRejected(String json) throws Exception {

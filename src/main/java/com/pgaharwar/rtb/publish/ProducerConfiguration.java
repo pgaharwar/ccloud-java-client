@@ -18,10 +18,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 public class ProducerConfiguration {
-    public static final String TOPIC = "rtb.bid-request-results.v1";
+    static final String TOPIC = "rtb.bid-request-results.v1";
 
     @Bean
     ProducerFactory<String, byte[]> producerFactory(@Value("${rtb.client-properties}") Path file)
@@ -34,7 +35,7 @@ public class ProducerConfiguration {
     }
 
     static Map<String, Object> writerProperties(Properties settings) {
-        Map<String, Object> config = new HashMap<>();
+        var config = deliveryProperties();
         for (String key : List.of("bootstrap.servers", "security.protocol", "sasl.mechanism", "sasl.jaas.config")) {
             String value = settings.getProperty(key, "").strip();
             if (value.isEmpty() || value.contains("<writer-") || value.contains("<bootstrap-host>")) {
@@ -45,6 +46,11 @@ public class ProducerConfiguration {
         if (!"SASL_SSL".equals(config.get("security.protocol")) || !"PLAIN".equals(config.get("sasl.mechanism"))) {
             throw new IllegalStateException("Expected SASL_SSL with PLAIN for Confluent Cloud");
         }
+        return config;
+    }
+
+    static Map<String, Object> deliveryProperties() {
+        Map<String, Object> config = new HashMap<>();
         config.put(ProducerConfig.CLIENT_ID_CONFIG, "rtb-java-producer");
         config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
@@ -63,7 +69,13 @@ public class ProducerConfiguration {
     KafkaTemplate<String, byte[]> kafkaTemplate(ProducerFactory<String, byte[]> factory) {
         KafkaTemplate<String, byte[]> template = new KafkaTemplate<>(factory);
         // Avoid logging failed record contents through the default producer listener.
-        template.setProducerListener(new org.springframework.kafka.support.ProducerListener<>() {});
+        template.setProducerListener(null);
         return template;
+    }
+
+    @Bean
+    EventPublisher eventPublisher(KafkaTemplate<String, byte[]> kafka, JsonMapper json) {
+        return event -> kafka.send(TOPIC, event.eventId(), json.writeValueAsBytes(event))
+                .thenApply(result -> PublishReceipt.acknowledged(event, result.getRecordMetadata()));
     }
 }

@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ProducerConfigurationTest {
-    static Properties testSettings() {
+    private static Properties testSettings() {
         var settings = new Properties();
         settings.setProperty("bootstrap.servers", "localhost:9092");
         settings.setProperty("security.protocol", "SASL_SSL");
