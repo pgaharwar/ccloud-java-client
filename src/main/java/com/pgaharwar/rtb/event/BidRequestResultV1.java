@@ -6,14 +6,13 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import com.fasterxml.jackson.annotation.JsonSetter;
-import com.fasterxml.jackson.annotation.Nulls;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /** One terminal bidder decision. A retry retains the event ID and the original payload. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -22,7 +21,8 @@ import jakarta.validation.constraints.Positive;
 public record BidRequestResultV1(
         @Min(1) @Max(1) int schemaVersion,
         @NotNull @Pattern(regexp = "[a-z0-9-]{1,64}") String eventId,
-        @JsonSetter(nulls = Nulls.FAIL) @Pattern(regexp = "[a-z0-9-]{1,40}") String runId,
+        @JsonDeserialize(using = EventJson.RunIdDeserializer.class)
+        @Pattern(regexp = "[a-z0-9-]{1,40}") String runId,
         @NotNull @Pattern(regexp = "[a-z0-9-]{1,80}") String requestId,
         @NotNull Instant receivedAt,
         @Positive int exchangeId,

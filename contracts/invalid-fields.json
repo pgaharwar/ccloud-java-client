@@ -4,6 +4,8 @@
   {"event_id": 17},
   {"run_id": null},
   {"run_id": " "},
+  {"run_id": 24},
+  {"run_id": "a-run-id-that-is-definitely-longer-than-40-characters"},
   {"request_id": "bad id"},
   {"received_at": "2026-02-30T00:00:00.123456Z"},
   {"received_at": "2026-12-15T19:00:00.123Z"},

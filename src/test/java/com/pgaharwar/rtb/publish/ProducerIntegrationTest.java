@@ -104,6 +104,7 @@ class ProducerIntegrationTest {
             String noRun = golden.replace("\"run_id\":\"smoke-001\",", "")
                     .replace("smoke-001-000001", "standalone-001")
                     .replace("TIMEOUT", "NO_BID").replace("\"duration_ms\":100", "\"duration_ms\":0");
+            assertThat(mapper.readValue(noRun, BidRequestResultV1.class).runId()).isNull();
             verifyDelivery(probe, smoke, golden, 0L);
             verifyDelivery(probe, noRun, noRun, 1L);
             assertThat(probe.endOffsets(List.of(PARTITION)).get(PARTITION)).isEqualTo(2L);

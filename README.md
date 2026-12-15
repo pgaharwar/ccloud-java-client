@@ -1,34 +1,68 @@
-# Java Client
+# RTB event producer
 
-This project contains a Java application that subscribes to a topic on a Confluent Cloud Kafka cluster and sends a sample message, then consumes it and prints the consumed record to the console.
+A Spring Boot service publishes one terminal bid request result per valid HTTP request to
+`rtb.bid-request-results.v1`. It starts idle. The application has no consumer, consumer group
+or database connection. A separate native SingleStore Pipeline will read Kafka.
 
-## Prerequisites
+## Build and test
 
-Install a full [JDK 21](https://www.oracle.com/java/technologies/downloads/#java21) and [Apache Maven 3.9+](https://maven.apache.org/install.html). Check that `mvn -version` reports Java 21 or newer.
+Use JDK 21 and Maven 3.9+. Run from the repository root.
 
-## Installation
-
-You can compile this project by running the following command in the root directory of this project:
-
-```shell
+```sh
+mvn -version
 mvn clean verify
 ```
 
-## Usage
+Tests start a temporary Kafka broker, bind the API on loopback and inspect actual record
+bytes with a test-only probe. They require no cloud account or local credentials.
+CI also runs `python3 contracts/check_examples.py` with the Python jsonschema package
+to check the wire examples independently.
 
-Place your downloaded Confluent connection settings in `client.properties` in the project root. This file is ignored by Git; keep API credentials in that local file.
+## Publish one event
 
-Run the application from the project root so it can find `client.properties`:
+Keep your existing writer-only `client.properties` in the repository root. If starting
+fresh, copy [client.properties.example](client.properties.example) there and replace its
+placeholders privately. Only the four connection settings in the example are imported.
+The file is ignored by Git. Keep reader credentials separate.
 
-```shell
-mvn compile exec:java
+```sh
+mvn spring-boot:run
 ```
 
-The template currently produces one sample message, then consumes continuously until you stop it with Ctrl+C. Its consumer needs topic Read and consumer-group permissions; the demo's producer-only service account cannot run that consumer step.
+From another terminal in the repository root, run the following **once** to publish to
+the configured cluster. The endpoint is local and unauthenticated. Keep it on loopback.
 
-The build creates `target/ccloud-java-client-1.0.0.jar`. It is a thin JAR without bundled dependencies; use the Maven command above to run with the required dependencies on the classpath.
+```sh
+curl -i -H 'Content-Type: application/json' \
+  --data-binary @data/smoke-v1.json \
+  http://127.0.0.1:8080/api/v1/events
+```
 
-## Learn more
+| HTTP | Meaning | What to check |
+|---|---|---|
+| 200 | Kafka acknowledged the record | Match the returned topic, partition and offset in the Kafka viewer. Verify the key and JSON value. SingleStore ingestion is a separate check. |
+| 400 | Invalid JSON or event | Correct the input. No Kafka send is attempted. |
+| 503 | Publication failed or could not be confirmed | Check the writer settings, connectivity and authorization. |
+| 504 | Delivery is unknown | Reconcile by event ID before retrying. A late acknowledgment is possible. |
 
-- For the Java client API, check out the [kafka-clients documentation](https://docs.confluent.io/platform/current/clients/javadocs/javadoc/index.html)
-- Check out the full [getting started tutorial](https://developer.confluent.io/get-started/java/)
+The receipt contains `event_id`, optional `run_id`, `topic`, `partition`, `offset` and
+`status=ACKNOWLEDGED`. A repeated POST can create another Kafka record at a new offset.
+Preserve the same event ID and payload on retries. Producer idempotence protects transport
+retries. Business-level replay still requires downstream deduplication.
+
+## Contract decisions
+
+See the [v1 schema](contracts/bid-request-result-v1.schema.json), [example request](data/smoke-v1.json)
+and [compact wire example](data/smoke-v1.golden.json). The file’s final newline is excluded
+from the Kafka value.
+
+- `event_id` identifies an immutable observation and is the UTF-8 Kafka key. `request_id` links
+  it to the bidder request for tracing. Keep both stable across replay.
+- `run_id` groups synthetic events for reconciliation. Omit it outside a run. Explicit null,
+  blank or malformed values are invalid. The service never fabricates a run ID.
+- `received_at` is arrival at the bidder in UTC with six fractional digits. TIMEOUT ends at
+  `deadline_ms`. BID, NO_BID and ERROR finish earlier. Java checks this cross-field rule.
+- Jackson emits compact JSON bytes once. The Kafka value serializer passes those bytes
+  through. LZ4 compresses batches. The shared producer uses idempotence and `acks=all`.
+- The HTTP response waits for the broker result. Metadata/buffer waits are bounded to
+  5 seconds and delivery to 15 seconds. These are demo settings to tune under load.

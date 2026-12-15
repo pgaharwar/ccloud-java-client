@@ -34,6 +34,27 @@ public class EventJson {
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSS'Z'", Locale.ROOT)
                     .withResolverStyle(ResolverStyle.STRICT);
 
+    // For record constructors an absent parameter and an explicit JSON null need distinct handling.
+    public static final class RunIdDeserializer extends ValueDeserializer<String> {
+        @Override
+        public String deserialize(JsonParser in, DeserializationContext context) {
+            if (in.hasToken(JsonToken.VALUE_STRING)) {
+                return in.getString();
+            }
+            return context.reportInputMismatch(String.class, "Expected a string run_id");
+        }
+
+        @Override
+        public String getNullValue(DeserializationContext context) {
+            return context.reportInputMismatch(String.class, "Omit run_id when there is no run");
+        }
+
+        @Override
+        public String getAbsentValue(DeserializationContext context) {
+            return null;
+        }
+    }
+
     @Bean
     public JsonMapper jsonMapper() {
         SimpleModule time = new SimpleModule();
