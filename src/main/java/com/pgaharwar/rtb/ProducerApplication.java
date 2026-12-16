@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.util.Map;
 
 import com.pgaharwar.rtb.event.BidRequestResultV1;
-import com.pgaharwar.rtb.fixture.FixtureCli;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -14,11 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootApplication
 public class ProducerApplication {
-    public static void main(String[] args) throws IOException {
-        if (args.length > 0 && args[0].equals("fixture")) {
-            FixtureCli.run(args);
-            return;
-        }
+    public static void main(String[] args) {
         SpringApplication.run(ProducerApplication.class, args);
     }
 

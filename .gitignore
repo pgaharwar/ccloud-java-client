@@ -9,4 +9,4 @@ target/
 *.local.properties
 
 /evidence/
-*.cnf
+/runs/

@@ -16,7 +16,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.pgaharwar.rtb.event.BidRequestResultV1;
 import com.pgaharwar.rtb.event.BidRequestResultV1.Outcome;
 import com.pgaharwar.rtb.event.EventIds;
-import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import tools.jackson.databind.json.JsonMapper;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -28,22 +28,19 @@ import static java.util.stream.Collectors.joining;
 /** The recipe fixes the values. The saved IDs fix the identities across processes. */
 record Fixture(String runId, List<BidRequestResultV1> events) {
     private static final Instant START = Instant.parse("2026-12-15T18:00:00Z");
-    private static final int SIZE = 100;
+    static final int MAX_SIZE = 1_000;
 
     record Manifest(@JsonProperty("run_id") String runId, String sha256,
                     @JsonProperty("event_ids") List<String> ids, Map<Outcome, Long> counts) {}
 
-    static Fixture generate(String runId) {
-        if (!runId.matches("[a-z0-9-]{1,40}") || runId.equals("smoke-001")) {
-            throw new IllegalArgumentException("Use a fresh run ID of 1 to 40 lowercase letters, digits or hyphens");
-        }
-        return new Fixture(runId, IntStream.range(0, SIZE)
+    static Fixture generate(String runId, int size) {
+        return new Fixture(runId, IntStream.range(0, size)
                 .mapToObj(i -> event(runId, i, EventIds.next())).toList());
     }
 
     private static BidRequestResultV1 event(String runId, int i, String id) {
         int cohort = i % 4;
-        int ordinal = i / 4;
+        int ordinal = (i % 100) / 4; // Repeat the four-cohort mix every 100 events.
         Outcome outcome;
         if (ordinal == 12 || (cohort == 1 && ordinal % 4 == 0)) {
             outcome = Outcome.TIMEOUT;
@@ -81,23 +78,19 @@ record Fixture(String runId, List<BidRequestResultV1> events) {
                 json.writerWithDefaultPrettyPrinter().writeValueAsString(manifest(data)) + "\n", CREATE_NEW);
     }
 
-    static Fixture load(Path stem, JsonMapper json) throws IOException {
+    static Fixture load(Path stem, JsonMapper json, Validator validator) throws IOException {
         String data = Files.readString(Path.of(stem + ".ndjson"));
         var manifest = json.readValue(Files.readString(Path.of(stem + ".manifest.json")), Manifest.class);
         var events = data.lines().map(line -> json.readValue(line, BidRequestResultV1.class)).toList();
         var fixture = new Fixture(manifest.runId(), events);
-        if (events.size() != SIZE || !fixture.manifest(data).equals(manifest)
-                || manifest.ids().stream().distinct().count() != SIZE || !fixture.ndjson(json).equals(data)) {
+        if (events.isEmpty() || events.size() > MAX_SIZE || !fixture.manifest(data).equals(manifest)
+                || manifest.ids().stream().distinct().count() != events.size() || !fixture.ndjson(json).equals(data)) {
             throw new IllegalArgumentException("Fixture bytes, IDs or counts do not match the manifest");
         }
-        try (var factory = Validation.buildDefaultValidatorFactory()) {
-            var validator = factory.getValidator();
-            for (int i = 0; i < SIZE; i++) {
-                var row = events.get(i);
-                if (!validator.validate(row).isEmpty() || row.runId() == null || "smoke-001".equals(row.runId())
-                        || !row.equals(event(manifest.runId(), i, row.eventId()))) {
-                    throw new IllegalArgumentException("Invalid fixture at line " + (i + 1));
-                }
+        for (int i = 0; i < events.size(); i++) {
+            var row = events.get(i);
+            if (!validator.validate(row).isEmpty() || !row.equals(event(manifest.runId(), i, row.eventId()))) {
+                throw new IllegalArgumentException("Invalid fixture at line " + (i + 1));
             }
         }
         return fixture;
