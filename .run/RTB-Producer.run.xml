@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="RTB Producer" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="com.pgaharwar.rtb.ProducerApplication" />
+    <module name="ccloud-java-client" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
