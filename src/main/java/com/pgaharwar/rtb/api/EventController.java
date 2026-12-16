@@ -8,6 +8,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.uuid.Generators;
+import com.fasterxml.uuid.NoArgGenerator;
 import com.pgaharwar.rtb.event.BidRequestResultV1;
 import com.pgaharwar.rtb.publish.EventPublisher;
 import com.pgaharwar.rtb.publish.PublishReceipt;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class EventController {
+    private static final NoArgGenerator EVENT_IDS = Generators.timeBasedEpochRandomGenerator();
     private final EventPublisher publisher;
 
     public EventController(EventPublisher publisher) {
@@ -36,7 +39,7 @@ public class EventController {
             description = "Save the response and POST it unchanged for every attempt at the same event.")
     @GetMapping("/api/v1/events/example")
     public BidRequestResultV1 example() {
-        return new BidRequestResultV1(1, UUID.randomUUID().toString(), null, "req-" + UUID.randomUUID(),
+        return new BidRequestResultV1(1, EVENT_IDS.generate().toString(), null, "req-" + UUID.randomUUID(),
                 Instant.now().truncatedTo(ChronoUnit.MICROS), 101, 7001, "us-east-1", "2.4.1",
                 100, 100, BidRequestResultV1.Outcome.TIMEOUT);
     }

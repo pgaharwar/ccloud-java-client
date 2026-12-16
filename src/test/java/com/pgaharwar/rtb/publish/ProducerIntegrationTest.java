@@ -113,15 +113,18 @@ class ProducerIntegrationTest {
 
             verifyDelivery(probe, smoke, golden, 0L);
             verifyDelivery(probe, smoke, golden, 1L); // Replay preserves the original UUID and bytes.
+            long before = System.currentTimeMillis();
             String noRun = example();
             var id = UUID.fromString(mapper.readTree(noRun).get("event_id").asString());
-            assertThat(id.version()).isEqualTo(4);
+            assertThat(id.version()).isEqualTo(7);
+            assertThat(id.getMostSignificantBits() >>> 16).isBetween(before, System.currentTimeMillis());
             assertThat(id.variant()).isEqualTo(2);
             assertThat(mapper.readTree(noRun).has("run_id")).isFalse();
-            assertThat(mapper.readTree(example()).get("event_id").asString()).isNotEqualTo(id.toString());
+            var nextId = mapper.readTree(example()).get("event_id").asString();
+            assertThat(nextId).isNotEqualTo(id.toString());
             verifyDelivery(probe, noRun, noRun, 2L);
             ObjectNode bid = valid.deepCopy();
-            bid.put("event_id", UUID.randomUUID().toString()).put("request_id", "req-standalone-001")
+            bid.put("event_id", nextId).put("request_id", "r".repeat(80))
                     .put("outcome", "NO_BID").put("duration_ms", 0)
                     .put("received_at", "2026-12-15T19:00:00.123456Z");
             verifyDelivery(probe, bid.toString(), bid.toString(), 3L);

@@ -61,16 +61,21 @@ See the [example request](src/main/resources/smoke-v1.json)
 and [compact wire example](src/test/resources/smoke-v1.golden.json). The file’s final newline is excluded
 from the Kafka value.
 
-- Generate a lowercase UUID v4 for each new observation before the first POST. The JSON
+- Generate a lowercase UUID v7 for each new observation before the first POST. The JSON
   `event_id` is also the UTF-8 Kafka key. Save the entire payload for retries and backfill.
   The API rejects missing or noncanonical IDs. The fixed Swagger example always replays
   the same observation. `request_id` remains the bidder's independent correlation ID.
-- In SingleStore, convert the UUID to 16 bytes during ingestion. The old demo ID
-  `smoke-001-000001` is a one-time alias for the saved example's UUID in the demo pipeline.
-  Check retained messages before enabling the new mapping. Other old text IDs need a
-  migration plan. The HTTP validator no longer accepts legacy IDs.
+- The Java example uses a shared JUG `timeBasedEpochRandomGenerator()` with a random
+  tail per event. Its timestamp records generation time in milliseconds. Use
+  `received_at` for bidder arrival time. IDs generated within a millisecond can sort
+  in any order. The demo request ID is independent and may have a `req-` prefix.
+- Store `event_id` as `VARBINARY(16)` with `UUID_TO_BIN(id,0)` and read it with
+  `BIN_TO_UUID(event_id,0)`. Keep `request_id` as `VARCHAR(80)` for opaque references.
+  The demo pipeline maps only the original text smoke ID and the former draft's
+  fixed v4 sample to the v7 sample. Confirm the remaining fields match before load.
+  POST accepts v7 only. Inspect retained data before changing an existing deployment.
 
-To generate a new example with a fresh UUID v4, call `GET /api/v1/events/example`.
+To generate a new example with a fresh UUID v7, call `GET /api/v1/events/example`.
 It omits `run_id` and sends nothing to Kafka. Save the file once. To replay, repeat only
 the POST with that same file.
 

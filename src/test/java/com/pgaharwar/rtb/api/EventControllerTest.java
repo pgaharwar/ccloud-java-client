@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class EventControllerTest {
-    private final BidRequestResultV1 event = new BidRequestResultV1(1, "a9cc842a-1537-4f49-b239-e694f0e170dc", null, "request-1",
+    private final BidRequestResultV1 event = new BidRequestResultV1(1, "01a27b13-6c5f-7666-b6db-24ff663e9248", null, "request-1",
             Instant.EPOCH, 1, 1, "us-east-1", "1.0", 100, 100, Outcome.TIMEOUT);
 
     @Test
