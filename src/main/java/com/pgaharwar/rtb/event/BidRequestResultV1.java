@@ -19,12 +19,17 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record BidRequestResultV1(
         @JsonProperty(value = "schema_version", required = true) @Min(1) @Max(1) int schemaVersion,
-        @JsonProperty("event_id") @NotNull @Pattern(regexp = "[a-z0-9-]{1,64}") String eventId,
+        @JsonProperty("event_id") @NotNull
+        @Schema(format = "uuid", description = "Lowercase UUID v7. Reuse the original ID and payload for retries.")
+        @Pattern(regexp = "[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+        String eventId,
         @JsonProperty("run_id")
         @Schema(description = "Omit outside a simulation. Explicit null is invalid.")
         @JsonDeserialize(using = EventJson.RunIdDeserializer.class)
         @Pattern(regexp = "[a-z0-9-]{1,40}") String runId,
-        @JsonProperty("request_id") @NotNull @Pattern(regexp = "[a-z0-9-]{1,80}") String requestId,
+        @JsonProperty("request_id") @NotNull
+        @Schema(description = "Original bidder request reference, preserved as text.")
+        @Pattern(regexp = "[a-z0-9-]{1,80}") String requestId,
         @JsonProperty("received_at")
         @Schema(description = "UTC bidder arrival time with six fractional digits and a trailing Z")
         @JsonFormat(pattern = EventJson.UTC_MICROS, timezone = "UTC", shape = JsonFormat.Shape.STRING)

@@ -61,8 +61,32 @@ See the [example request](src/main/resources/smoke-v1.json)
 and [compact wire example](src/test/resources/smoke-v1.golden.json). The file’s final newline is excluded
 from the Kafka value.
 
-- `event_id` identifies an immutable observation and is the UTF-8 Kafka key. `request_id` links
-  it to the bidder request for tracing. Keep both stable across replay.
+- Generate a lowercase UUID v7 for each new observation before the first POST. The JSON
+  `event_id` is also the UTF-8 Kafka key. Save the entire payload for retries and backfill.
+  The API rejects missing or noncanonical IDs. The fixed Swagger example always replays
+  the same observation. `request_id` remains the bidder's independent correlation ID.
+- The Java example uses a shared JUG `timeBasedEpochRandomGenerator()` with a random
+  tail per event. Its timestamp records generation time in milliseconds. Use
+  `received_at` for bidder arrival time. IDs generated within a millisecond can sort
+  in any order. The demo request ID is independent and may have a `req-` prefix.
+- Store `event_id` as `BINARY(16)` with `UUID_TO_BIN(id,0)` and read it with
+  `BIN_TO_UUID(event_id,0)`. Keep `request_id` as `VARCHAR(80)` for opaque references.
+  POST enforces v7. The SingleStore pipeline `kafka_bid_request_results_v1` only
+  converts UUIDs to bytes. It does not enforce the version or remap old IDs.
+  Review retained offsets before first start and use a fresh v7 sample for replay.
+
+To generate a new example with a fresh UUID v7, call `GET /api/v1/events/example`.
+It omits `run_id` and sends nothing to Kafka. Save the file once. To replay, repeat only
+the POST with that same file.
+
+```sh
+sample=$(mktemp)
+curl -fsS http://127.0.0.1:8080/api/v1/events/example -o "$sample"
+curl -fsS -H 'Content-Type: application/json' --data-binary @"$sample" http://127.0.0.1:8080/api/v1/events
+```
+
+### Other fields and delivery
+
 - `run_id` groups synthetic events for reconciliation. Omit it outside a run. Explicit null,
   blank or malformed values are invalid. The service never fabricates a run ID.
 - `received_at` is arrival at the bidder in UTC with six fractional digits. TIMEOUT ends at
