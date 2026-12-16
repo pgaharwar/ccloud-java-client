@@ -1,4 +1,4 @@
-package com.pgaharwar.rtb.fixture;
+package com.pgaharwar.rtb.batch;
 
 import java.net.URI;
 import java.net.http.HttpClient;

@@ -1,4 +1,4 @@
-package com.pgaharwar.rtb.fixture;
+package com.pgaharwar.rtb.batch;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -12,12 +12,12 @@ import com.pgaharwar.rtb.publish.PublishReceipt;
 
 import static com.pgaharwar.rtb.publish.ProducerConfiguration.TOPIC;
 
-record FixturePublisher(EventPublisher publisher) {
+public record FixturePublisher(EventPublisher publisher) {
     private static final int WINDOW = 16;
 
-    record Result(List<PublishReceipt> receipts, List<String> unconfirmed, int unsent) {}
+    public record Result(List<PublishReceipt> receipts, List<String> unconfirmed, int unsent) {}
 
-    Result send(List<BidRequestResultV1> events) {
+    public Result send(List<BidRequestResultV1> events) {
         var offsets = new HashSet<String>();
         var receipts = new ArrayList<PublishReceipt>();
         var unconfirmed = new ArrayList<String>();

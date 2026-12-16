@@ -1,4 +1,4 @@
-package com.pgaharwar.rtb.fixture;
+package com.pgaharwar.rtb.batch;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,14 +26,14 @@ import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.joining;
 
 /** The recipe fixes the values. The saved IDs fix the identities across processes. */
-record Fixture(String runId, List<BidRequestResultV1> events) {
+public record Fixture(String runId, List<BidRequestResultV1> events) {
     private static final Instant START = Instant.parse("2026-12-15T18:00:00Z");
-    static final int MAX_SIZE = 1_000;
+    public static final int MAX_SIZE = 1_000;
 
     record Manifest(@JsonProperty("run_id") String runId, String sha256,
                     @JsonProperty("event_ids") List<String> ids, Map<Outcome, Long> counts) {}
 
-    static Fixture generate(String runId, int size) {
+    public static Fixture generate(String runId, int size) {
         return new Fixture(runId, IntStream.range(0, size)
                 .mapToObj(i -> event(runId, i, EventIds.next())).toList());
     }
@@ -70,7 +70,7 @@ record Fixture(String runId, List<BidRequestResultV1> events) {
         }
     }
 
-    void save(Path stem, JsonMapper json) throws IOException {
+    public void save(Path stem, JsonMapper json) throws IOException {
         String data = ndjson(json);
         Files.createDirectories(stem.toAbsolutePath().getParent());
         Files.writeString(Path.of(stem + ".ndjson"), data, CREATE_NEW);
@@ -78,7 +78,7 @@ record Fixture(String runId, List<BidRequestResultV1> events) {
                 json.writerWithDefaultPrettyPrinter().writeValueAsString(manifest(data)) + "\n", CREATE_NEW);
     }
 
-    static Fixture load(Path stem, JsonMapper json, Validator validator) throws IOException {
+    public static Fixture load(Path stem, JsonMapper json, Validator validator) throws IOException {
         String data = Files.readString(Path.of(stem + ".ndjson"));
         var manifest = json.readValue(Files.readString(Path.of(stem + ".manifest.json")), Manifest.class);
         var events = data.lines().map(line -> json.readValue(line, BidRequestResultV1.class)).toList();
