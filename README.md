@@ -69,7 +69,7 @@ from the Kafka value.
   tail per event. Its timestamp records generation time in milliseconds. Use
   `received_at` for bidder arrival time. IDs generated within a millisecond can sort
   in any order. The demo request ID is independent and may have a `req-` prefix.
-- Store `event_id` as `VARBINARY(16)` with `UUID_TO_BIN(id,0)` and read it with
+- Store `event_id` as `BINARY(16)` with `UUID_TO_BIN(id,0)` and read it with
   `BIN_TO_UUID(event_id,0)`. Keep `request_id` as `VARCHAR(80)` for opaque references.
   The demo pipeline maps only the original text smoke ID and the former draft's
   fixed v4 sample to the v7 sample. Confirm the remaining fields match before load.
