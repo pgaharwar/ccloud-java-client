@@ -21,7 +21,7 @@ public class ProducerApplication {
     OpenApiCustomizer smokeExample(JsonMapper json) throws IOException {
         var sample = new ClassPathResource("smoke-v1.json");
         var example = json.readValue(sample.getContentAsByteArray(), Map.class);
-        return api -> api.getComponents().getSchemas().get(BidRequestResultV1.class.getSimpleName())
+        return openApi -> openApi.getComponents().getSchemas().get(BidRequestResultV1.class.getSimpleName())
                 .setExample(example);
     }
 }
