@@ -71,9 +71,9 @@ from the Kafka value.
   in any order. The demo request ID is independent and may have a `req-` prefix.
 - Store `event_id` as `BINARY(16)` with `UUID_TO_BIN(id,0)` and read it with
   `BIN_TO_UUID(event_id,0)`. Keep `request_id` as `VARCHAR(80)` for opaque references.
-  The demo pipeline maps only the original text smoke ID and the former draft's
-  fixed v4 sample to the v7 sample. Confirm the remaining fields match before load.
-  POST accepts v7 only. Inspect retained data before changing an existing deployment.
+  POST enforces v7. The SingleStore pipeline `kafka_bid_request_results_v1` only
+  converts UUIDs to bytes. It does not enforce the version or remap old IDs.
+  Review retained offsets before first start and use a fresh v7 sample for replay.
 
 To generate a new example with a fresh UUID v7, call `GET /api/v1/events/example`.
 It omits `run_id` and sends nothing to Kafka. Save the file once. To replay, repeat only
