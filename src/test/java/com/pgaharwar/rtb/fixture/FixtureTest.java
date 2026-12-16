@@ -11,13 +11,14 @@ import com.pgaharwar.rtb.event.EventJson;
 import com.pgaharwar.rtb.publish.PublishReceipt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.json.JsonMapper;
 
 import static com.pgaharwar.rtb.publish.ProducerConfiguration.TOPIC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class FixtureTest {
-    private final tools.jackson.databind.json.JsonMapper json = new EventJson().jsonMapper();
+    private final JsonMapper json = new EventJson().jsonMapper();
 
     @Test
     void freezesFreshV7IdsAndRejectsOverwriteOrTampering(@TempDir Path dir) throws Exception {

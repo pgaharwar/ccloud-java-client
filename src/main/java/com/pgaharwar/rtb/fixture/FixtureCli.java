@@ -27,8 +27,9 @@ public final class FixtureCli {
         }
         if (args.length < 5 || !List.of("initial", "full", "timeouts").contains(args[3])) throw usage();
         var fixture = Fixture.load(Path.of(args[2]), json);
+        boolean timeoutsOnly = args[3].equals("timeouts");
         var selected = fixture.events().stream()
-                .filter(event -> !args[3].equals("timeouts") || event.outcome() == Outcome.TIMEOUT).toList();
+                .filter(event -> !timeoutsOnly || event.outcome() == Outcome.TIMEOUT).toList();
         Path report = Path.of(args[4] + ".json");
         if (args[1].equals("send") && args.length == 5) {
             send(selected, report, json);
