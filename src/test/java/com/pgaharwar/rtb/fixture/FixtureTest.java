@@ -9,6 +9,7 @@ import java.util.concurrent.CompletableFuture;
 import com.pgaharwar.rtb.event.BidRequestResultV1.Outcome;
 import com.pgaharwar.rtb.event.EventJson;
 import com.pgaharwar.rtb.publish.PublishReceipt;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
@@ -23,23 +24,25 @@ class FixtureTest {
     @Test
     void freezesFreshV7IdsAndRejectsOverwriteOrTampering(@TempDir Path dir) throws Exception {
         var stem = dir.resolve("demo");
-        var args = new String[]{"fixture", "generate", "demo-002", stem.toString()};
-        FixtureCli.run(args);
-        var fixture = Fixture.load(stem, json);
+        var fixture = Fixture.generate("demo-002", 100);
+        fixture.save(stem, json);
         assertThat(fixture.events()).hasSize(100).allSatisfy(event -> {
             var id = UUID.fromString(event.eventId());
             assertThat(id.version()).isEqualTo(7);
             assertThat(id.variant()).isEqualTo(2);
         });
-        assertThatThrownBy(() -> FixtureCli.run(args)).isInstanceOf(FileAlreadyExistsException.class);
+        assertThatThrownBy(() -> fixture.save(stem, json)).isInstanceOf(FileAlreadyExistsException.class);
         Path data = dir.resolve("demo.ndjson");
         Files.writeString(data, Files.readString(data).replaceFirst("TIMEOUT", "NO_BID"));
-        assertThatThrownBy(() -> Fixture.load(stem, json)).isInstanceOf(IllegalArgumentException.class);
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            assertThatThrownBy(() -> Fixture.load(stem, json, factory.getValidator()))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
-    void isolatesTheReleaseInOneRegionOnOneExchange() throws Exception {
-        var events = Fixture.load(Path.of("data/fixture-v1"), json).events();
+    void isolatesTheReleaseInOneRegionOnOneExchange() {
+        var events = Fixture.generate("test", 100).events();
         assertThat(events).filteredOn(e -> e.outcome() == Outcome.BID).hasSize(44);
         assertThat(events).filteredOn(e -> e.outcome() == Outcome.NO_BID).hasSize(42);
         assertThat(events).filteredOn(e -> e.outcome() == Outcome.ERROR).hasSize(4);
@@ -50,8 +53,19 @@ class FixtureTest {
     }
 
     @Test
+    void rejectsReusedOffsetsAndMismatchedIds() {
+        var events = Fixture.generate("invalid", 3).events();
+        var sender = new FixturePublisher(event -> CompletableFuture.completedFuture(new PublishReceipt(
+                event == events.getLast() ? "wrong" : event.eventId(), event.runId(), TOPIC, 0,
+                event == events.getLast() ? 1 : 0, "ACKNOWLEDGED")));
+        var result = sender.send(events);
+        assertThat(result.receipts()).hasSize(1);
+        assertThat(result.unconfirmed()).containsExactly(events.get(1).eventId(), events.get(2).eventId());
+    }
+
+    @Test
     void drainsPendingReceiptsAndStopsAfterSyncAndAsyncFailures() {
-        var events = Fixture.generate("failure-test").events();
+        var events = Fixture.generate("failure-test", 100).events();
         var sender = new FixturePublisher(event -> {
             if (event == events.get(1)) throw new org.apache.kafka.common.KafkaException("unavailable");
             if (event == events.get(2)) return CompletableFuture.failedFuture(new java.util.concurrent.TimeoutException());

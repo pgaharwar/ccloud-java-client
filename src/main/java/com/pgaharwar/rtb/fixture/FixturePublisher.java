@@ -1,6 +1,7 @@
 package com.pgaharwar.rtb.fixture;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -9,12 +10,15 @@ import com.pgaharwar.rtb.event.BidRequestResultV1;
 import com.pgaharwar.rtb.publish.EventPublisher;
 import com.pgaharwar.rtb.publish.PublishReceipt;
 
+import static com.pgaharwar.rtb.publish.ProducerConfiguration.TOPIC;
+
 record FixturePublisher(EventPublisher publisher) {
     private static final int WINDOW = 16;
 
     record Result(List<PublishReceipt> receipts, List<String> unconfirmed, int unsent) {}
 
     Result send(List<BidRequestResultV1> events) {
+        var offsets = new HashSet<String>();
         var receipts = new ArrayList<PublishReceipt>();
         var unconfirmed = new ArrayList<String>();
         for (int start = 0; start < events.size(); start += WINDOW) {
@@ -22,8 +26,12 @@ record FixturePublisher(EventPublisher publisher) {
             var pending = batch.stream().map(this::sendOne).toList();
             for (int i = 0; i < pending.size(); i++) {
                 var receipt = pending.get(i).join();
-                if (receipt == null) {
-                    unconfirmed.add(batch.get(i).eventId());
+                var event = batch.get(i);
+                if (receipt == null || !event.eventId().equals(receipt.eventId()) || !event.runId().equals(receipt.runId())
+                        || !TOPIC.equals(receipt.topic()) || !"ACKNOWLEDGED".equals(receipt.status())
+                        || receipt.partition() < 0 || receipt.offset() < 0
+                        || !offsets.add(receipt.partition() + ":" + receipt.offset())) {
+                    unconfirmed.add(event.eventId());
                 } else {
                     receipts.add(receipt);
                 }

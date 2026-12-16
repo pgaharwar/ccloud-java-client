@@ -1,6 +1,6 @@
 # RTB event producer
 
-A Spring Boot service publishes one terminal bid request result per valid HTTP request to
+A Spring Boot service publishes individual bid request results and generated batches to
 `rtb.bid-request-results.v1`. It starts idle. The application has no consumer, consumer group
 or database connection. A separate native SingleStore Pipeline will read Kafka.
 
@@ -88,7 +88,7 @@ curl -fsS -H 'Content-Type: application/json' --data-binary @"$sample" http://12
 ### Other fields and delivery
 
 - `run_id` groups synthetic events for reconciliation. Omit it outside a run. Explicit null,
-  blank or malformed values are invalid. The service never fabricates a run ID.
+  blank or malformed values are invalid. Provide a run ID for generated batches.
 - `received_at` is arrival at the bidder in UTC with six fractional digits. TIMEOUT ends at
   `deadline_ms`. BID, NO_BID and ERROR finish earlier. Java checks this cross-field rule.
 - Jackson emits compact JSON bytes once. The Kafka value serializer passes those bytes
@@ -96,84 +96,27 @@ curl -fsS -H 'Content-Type: application/json' --data-binary @"$sample" http://12
 - The HTTP response waits for the broker result. Metadata/buffer waits are bounded to
   5 seconds and delivery to 15 seconds. These are demo settings to tune under load.
 
-## Step 12 · Prove ingestion and replay
+## Publish a batch from Swagger
 
-The checked-in [fixture](data/fixture-v1.ndjson) has 100 UUID v7 events for `fixture-001`.
-It starts at 2026-12-15 18:00 UTC. Query by run ID, even outside the live dashboard window.
-The [manifest](data/fixture-v1.manifest.json) records SHA-256, ordered IDs and counts.
-Both the example endpoint and the offline generator use `EventIds.next()` for new IDs.
-Replay never generates IDs. The loader checks the entire file, including canonical JSON
-bytes, before using the same Kafka publisher as the HTTP endpoint.
+Start the same app with `mvn spring-boot:run`. In [Swagger UI](http://127.0.0.1:8080/swagger-ui/index.html)
+choose a fresh run ID, for example `demo-001`. Execute the following requests in order.
 
-| Exchange | Region | Version | Requests | Timeouts |
-|---|---|---|---:|---:|
-| 101 | us-east-1 | 2.4.0 | 25 | 1 |
-| 101 | us-east-1 | 2.4.1 | 25 | 7 |
-| 101 | us-west-2 | 2.4.1 | 25 | 1 |
-| 102 | us-east-1 | 2.4.1 | 25 | 1 |
+| POST | Expected Kafka acknowledgments | Timeout events selected |
+|---|---:|---:|
+| `/api/v1/batches/demo-001?size=100` | 100 | 10 |
+| `/api/v1/batches/demo-001/replay` | 100 | 10 |
+| `/api/v1/batches/demo-001/replay?timeoutsOnly=true` | 10 | 10 |
 
-### Before sending
-
-1. Run `mvn clean verify`. Tests use a disposable Kafka broker.
-2. Confirm the native Pipeline `rtb_demo.kafka_bid_request_results_v1` is running,
-   the UUID smoke event committed once, and `fixture-001` has no rows for a fresh trial.
-   Keep the Pipeline offsets intact. The destination needs an enforced binary event ID key
-   and duplicate-key skipping on ingestion.
-3. Use the producer's local writer configuration. For snapshots use a separate MySQL CLI
-   connection configured for your Helios endpoint with TLS verification, read-only access
-   to the table and visibility into Pipeline cursors. Keep secrets out of the repository.
-   Set `HELIOS_CNF` to the path of that private MySQL client option file.
-
-### Send once, check until drained
-
-Run these commands from the project root in Bash. The jar exits after each command.
-Each **send** publishes real records. The report contains one receipt per acknowledged
-ID with its partition and offset. The harness sends at most 16 concurrently, drains
-the current window on error and exits nonzero for incomplete delivery. An unconfirmed
-record may have reached Kafka. Reconcile before retrying with a new report path.
-
-```bash
-jar=target/ccloud-java-client-1.0.0.jar
-stem=data/fixture-v1
-snapshot() {
-  mysql --defaults-extra-file="$HELIOS_CNF" --batch --raw --skip-column-names \
-    < sql/04_fixture_snapshot.sql > "$1.tsv.tmp" && mv "$1.tsv.tmp" "$1.tsv"
-}
-
-java -jar "$jar" fixture send "$stem" initial evidence/initial
-snapshot evidence/initial && java -jar "$jar" fixture check "$stem" initial evidence/initial
-```
-
-If the cursor has not passed the acknowledged offset, repeat only the **snapshot and check**
-line. Check Pipeline errors if progress stalls. Preserve the passing snapshot. Proceed to
-each next send only after the previous check passes. Each attempt needs a new report path.
-
-```bash
-java -jar "$jar" fixture send "$stem" full evidence/full
-snapshot evidence/full && java -jar "$jar" fixture check "$stem" full evidence/full evidence/initial
-```
-
-```bash
-java -jar "$jar" fixture send "$stem" timeouts evidence/timeouts
-snapshot evidence/timeouts && java -jar "$jar" fixture check "$stem" timeouts evidence/timeouts evidence/full
-```
-
-Expect **100, 100, then 10** acknowledgments. The checker compares the twelve stored fields
-by ID for every event. It checks the next Pipeline offset on every touched partition.
-Replays also require new offsets and unchanged `ingested_at` values. The checker reads
-local reports and TSV files. It opens no database connection.
-
-Run [the count and cohort queries](sql/05_fixture_counts.sql) after each drain.
-Expect 100 unique rows, 44 bids, 42 no-bids, 4 errors and 10 timeouts (10%).
-The affected cohort is at 28% versus 4% in each comparison cohort.
-
-### Fresh run or separate same-batch test
-
-For a new dataset, run `java -jar "$jar" fixture generate fixture-002 data/fixture-002`
-offline. Use a new run ID and file stem. Set `stem` and update the run filter in both SQL
-files before using that dataset. Never regenerate the original fixture for replay.
-
-For the separate same-batch drill, pause only an isolated demo Pipeline, save one fresh
-GET example and POST that file twice. Resume without resetting offsets. Verify that both
-offsets fall inside one committed batch for their partition and that a lookup by the
-saved UUID returns one row. Two acknowledgments alone cannot establish batch membership.
+- Size defaults to 100 and accepts 1–1,000. Each complete block of 100 has 44 bids, 42 no-bids,
+  4 errors and 10 timeouts. Partial blocks use the start of the same sequence. Times start at
+  2026-12-15 18:00 UTC and advance two seconds per event.
+- Run IDs allow 1–40 lowercase letters, digits or hyphens. Java saves payloads and a checksum
+  manifest under `runs/` before publishing. Existing or reserved IDs return 409 on creation.
+  Replay reads these files, including after a restart. Keep them for the demo. For the checked-in
+  [100-event example](data/fixture-v1.ndjson), use replay with `fixture-001` from the project root.
+- Java checks broker receipts and returns counts plus the highest acknowledged offset per partition.
+  A 503 reports unconfirmed and unsent counts. An unconfirmed send may still reach Kafka.
+  A timeout-only replay with zero matches sends nothing.
+- Check committed data independently through the reader after the Pipeline drains. For the example
+  above expect **100 unique rows and 10 timeouts** after each pass. The 101 / us-east-1 / 2.4.1
+  cohort has 7 timeouts in 25 requests. Each of the three comparison cohorts has 1 in 25.
