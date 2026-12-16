@@ -1,4 +1,4 @@
-package com.pgaharwar.rtb.fixture;
+package com.pgaharwar.rtb.api;
 
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
@@ -7,6 +7,8 @@ import java.nio.file.Path;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.pgaharwar.rtb.batch.Fixture;
+import com.pgaharwar.rtb.batch.FixturePublisher;
 import com.pgaharwar.rtb.event.BidRequestResultV1.Outcome;
 import com.pgaharwar.rtb.publish.EventPublisher;
 import com.pgaharwar.rtb.publish.PublishReceipt;
