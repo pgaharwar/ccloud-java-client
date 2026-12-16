@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 public class ProducerConfiguration {
-    static final String TOPIC = "rtb.bid-request-results.v1";
+    public static final String TOPIC = "rtb.bid-request-results.v1";
 
     @Bean
     ProducerFactory<String, byte[]> producerFactory(@Value("${rtb.client-properties}") Path file)
@@ -49,7 +49,7 @@ public class ProducerConfiguration {
         return config;
     }
 
-    static Map<String, Object> deliveryProperties() {
+    public static Map<String, Object> deliveryProperties() {
         Map<String, Object> config = new HashMap<>();
         config.put(ProducerConfig.CLIENT_ID_CONFIG, "rtb-java-producer");
         config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);

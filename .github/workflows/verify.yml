@@ -20,7 +20,3 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B -ntp clean verify
-      - name: Freeze the first synthetic run offline
-        run: |
-          java -jar target/ccloud-java-client-1.0.0.jar fixture generate fixture-001 data/fixture-v1
-          cat data/fixture-v1.manifest.json
