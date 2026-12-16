@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import com.pgaharwar.rtb.event.BidRequestResultV1;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -111,15 +112,27 @@ class ProducerIntegrationTest {
             assertThat(probe.endOffsets(List.of(PARTITION)).get(PARTITION)).isZero();
 
             verifyDelivery(probe, smoke, golden, 0L);
-            ObjectNode standalone = valid.deepCopy();
-            standalone.remove("run_id");
-            standalone.put("event_id", "standalone-001").put("request_id", "req-standalone-001")
+            verifyDelivery(probe, smoke, golden, 1L); // Replay preserves the original UUID and bytes.
+            String noRun = example();
+            var id = UUID.fromString(mapper.readTree(noRun).get("event_id").asString());
+            assertThat(id.version()).isEqualTo(4);
+            assertThat(id.variant()).isEqualTo(2);
+            assertThat(mapper.readTree(noRun).has("run_id")).isFalse();
+            assertThat(mapper.readTree(example()).get("event_id").asString()).isNotEqualTo(id.toString());
+            verifyDelivery(probe, noRun, noRun, 2L);
+            ObjectNode bid = valid.deepCopy();
+            bid.put("event_id", UUID.randomUUID().toString()).put("request_id", "req-standalone-001")
                     .put("outcome", "NO_BID").put("duration_ms", 0)
                     .put("received_at", "2026-12-15T19:00:00.123456Z");
-            String noRun = standalone.toString();
-            verifyDelivery(probe, noRun, noRun, 1L);
-            assertThat(probe.endOffsets(List.of(PARTITION)).get(PARTITION)).isEqualTo(2L);
+            verifyDelivery(probe, bid.toString(), bid.toString(), 3L);
+            assertThat(probe.endOffsets(List.of(PARTITION)).get(PARTITION)).isEqualTo(4L);
         }
+    }
+
+    private String example() throws Exception {
+        var result = client.send(request("/api/v1/events/example").build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(result.statusCode()).isEqualTo(200);
+        return result.body();
     }
 
     private void checkInvalidRequests(ObjectNode valid) throws Exception {

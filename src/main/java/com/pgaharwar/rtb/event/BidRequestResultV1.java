@@ -19,7 +19,10 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record BidRequestResultV1(
         @JsonProperty(value = "schema_version", required = true) @Min(1) @Max(1) int schemaVersion,
-        @JsonProperty("event_id") @NotNull @Pattern(regexp = "[a-z0-9-]{1,64}") String eventId,
+        @JsonProperty("event_id") @NotNull
+        @Schema(format = "uuid", description = "Lowercase UUID v4. Reuse the original ID and payload for retries.")
+        @Pattern(regexp = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+        String eventId,
         @JsonProperty("run_id")
         @Schema(description = "Omit outside a simulation. Explicit null is invalid.")
         @JsonDeserialize(using = EventJson.RunIdDeserializer.class)
