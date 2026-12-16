@@ -1,5 +1,5 @@
 -- Export as raw, headerless TSV. Read cursors first so an early snapshot fails closed.
-SELECT 'cursor', SOURCE_PARTITION_ID, CURSOR_OFFSET
+SELECT 'cursor', SOURCE_PARTITION_ID, SUCCESSFUL_CURSOR_OFFSET
 FROM information_schema.PIPELINES_CURSORS
 WHERE DATABASE_NAME = 'rtb_demo' AND PIPELINE_NAME = 'kafka_bid_request_results_v1'
 ORDER BY SOURCE_PARTITION_ID;

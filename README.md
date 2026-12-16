@@ -124,7 +124,24 @@ bytes, before using the same Kafka publisher as the HTTP endpoint.
    to the table and visibility into Pipeline cursors. Keep secrets out of the repository.
    Set `HELIOS_CNF` to the path of that private MySQL client option file.
 
-### Send once, check until drained
+### Run all three passes with one command
+
+After the checks above, use Bash with the MySQL CLI and Maven installed.
+
+```bash
+HELIOS_CNF="$HOME/.helios.cnf" bash scripts/step12.sh
+```
+
+The script builds the jar and publishes **210 Kafka records** in three passes.
+It reads the running Pipeline's `SUCCESSFUL_CURSOR_OFFSET`, verifies all stored fields
+and checks SQL totals after each pass. It saves receipts, snapshots and query results
+under `evidence/fixture-001/`. A lagging cursor triggers another read for up to 90 seconds.
+A missing acknowledgment, mismatched row or stopped Pipeline blocks further passes.
+To resume after a read timeout, run the same command from the same checkout.
+Existing reports prevent automatic resends. Keep the evidence directory intact.
+An empty or incomplete report requires manual reconciliation before another send.
+
+### Manual alternative for individual passes
 
 Run these commands from the project root in Bash. The jar exits after each command.
 Each **send** publishes real records. The report contains one receipt per acknowledged
@@ -176,4 +193,4 @@ files before using that dataset. Never regenerate the original fixture for repla
 For the separate same-batch drill, pause only an isolated demo Pipeline, save one fresh
 GET example and POST that file twice. Resume without resetting offsets. Verify that both
 offsets fall inside one committed batch for their partition and that a lookup by the
-saved UUID returns one row. Two acknowledgments alone cannot establish batch membership.
+saved UUID returns one row. Use [the same-batch query](sql/06_same_batch.sql) with the two receipts to check both offsets and the stored UUID. This separate drill is outside the automated three passes.

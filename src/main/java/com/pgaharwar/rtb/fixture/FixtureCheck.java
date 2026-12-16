@@ -46,7 +46,7 @@ record FixtureCheck(Map<Integer, Long> cursors, Map<String, String> rows) {
                     || ack.partition() < 0 || ack.offset() < 0 || !offsets.add(ack.partition() + ":" + ack.offset())) {
                 throw new IllegalStateException("Invalid receipt for " + selected.get(i).eventId());
             }
-            // CURSOR_OFFSET is the next offset, so the last acknowledged record must be strictly below it.
+            // SUCCESSFUL_CURSOR_OFFSET is exclusive. A read cursor alone can advance over skipped offsets.
             if (cursors.getOrDefault(ack.partition(), -1L) <= ack.offset()) {
                 throw new IllegalStateException("Pipeline has not passed partition " + ack.partition() + " offset " + ack.offset());
             }
