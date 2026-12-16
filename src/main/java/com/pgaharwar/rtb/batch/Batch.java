@@ -26,15 +26,15 @@ import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.joining;
 
 /** The recipe fixes the values. The saved IDs fix the identities across processes. */
-public record Fixture(String runId, List<BidRequestResultV1> events) {
+public record Batch(String runId, List<BidRequestResultV1> events) {
     private static final Instant START = Instant.parse("2026-12-15T18:00:00Z");
     public static final int MAX_SIZE = 1_000;
 
     record Manifest(@JsonProperty("run_id") String runId, String sha256,
                     @JsonProperty("event_ids") List<String> ids, Map<Outcome, Long> counts) {}
 
-    public static Fixture generate(String runId, int size) {
-        return new Fixture(runId, IntStream.range(0, size)
+    public static Batch generate(String runId, int size) {
+        return new Batch(runId, IntStream.range(0, size)
                 .mapToObj(i -> event(runId, i, EventIds.next())).toList());
     }
 
@@ -78,21 +78,21 @@ public record Fixture(String runId, List<BidRequestResultV1> events) {
                 json.writerWithDefaultPrettyPrinter().writeValueAsString(manifest(data)) + "\n", CREATE_NEW);
     }
 
-    public static Fixture load(Path stem, JsonMapper json, Validator validator) throws IOException {
+    public static Batch load(Path stem, JsonMapper json, Validator validator) throws IOException {
         String data = Files.readString(Path.of(stem + ".ndjson"));
         var manifest = json.readValue(Files.readString(Path.of(stem + ".manifest.json")), Manifest.class);
         var events = data.lines().map(line -> json.readValue(line, BidRequestResultV1.class)).toList();
-        var fixture = new Fixture(manifest.runId(), events);
-        if (events.isEmpty() || events.size() > MAX_SIZE || !fixture.manifest(data).equals(manifest)
-                || manifest.ids().stream().distinct().count() != events.size() || !fixture.ndjson(json).equals(data)) {
-            throw new IllegalArgumentException("Fixture bytes, IDs or counts do not match the manifest");
+        var batch = new Batch(manifest.runId(), events);
+        if (events.isEmpty() || events.size() > MAX_SIZE || !batch.manifest(data).equals(manifest)
+                || manifest.ids().stream().distinct().count() != events.size() || !batch.ndjson(json).equals(data)) {
+            throw new IllegalArgumentException("Batch bytes, IDs or counts do not match the manifest");
         }
         for (int i = 0; i < events.size(); i++) {
             var row = events.get(i);
             if (!validator.validate(row).isEmpty() || !row.equals(event(manifest.runId(), i, row.eventId()))) {
-                throw new IllegalArgumentException("Invalid fixture at line " + (i + 1));
+                throw new IllegalArgumentException("Invalid batch at line " + (i + 1));
             }
         }
-        return fixture;
+        return batch;
     }
 }

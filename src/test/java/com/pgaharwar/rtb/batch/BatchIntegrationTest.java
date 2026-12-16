@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @DirtiesContext
-class FixtureIntegrationTest {
+class BatchIntegrationTest {
     private static final EmbeddedKafkaKraftBroker BROKER = new EmbeddedKafkaKraftBroker(1, 8, TOPIC);
 
     @TempDir static Path runs;
@@ -83,11 +83,11 @@ class FixtureIntegrationTest {
         post("demo?size=0", 400);
         post("demo?size=1001", 400);
         post("demo/replay", 404);
-        post("fixture-001", 409);
+        post("batch-001", 409);
         var initial = post("demo?size=237", 200);
         assertThat(initial.get("acknowledged").asInt()).isEqualTo(237);
         post("demo?size=237", 409);
-        var saved = Fixture.load(runs.resolve("demo"), json, validator);
+        var saved = Batch.load(runs.resolve("demo"), json, validator);
         var timeoutCount = saved.events().stream().filter(e -> e.outcome() == Outcome.TIMEOUT).count();
         assertThat(initial.get("timeouts").asLong()).isEqualTo(timeoutCount);
         var replay = post("demo/replay?timeoutsOnly=true", 200);
@@ -98,9 +98,9 @@ class FixtureIntegrationTest {
 
     @Test
     void replayMatchesFrozenBytesAndAcknowledgedOffsets() throws Exception {
-        var fixture = Fixture.load(Path.of("data/fixture-v1"), json, validator);
-        var lines = Files.readAllLines(Path.of("data/fixture-v1.ndjson"));
-        var all = fixture.events();
+        var saved = Batch.load(Path.of("data/batch-v1"), json, validator);
+        var lines = Files.readAllLines(Path.of("data/batch-v1.ndjson"));
+        var all = saved.events();
         var timeouts = all.stream().filter(e -> e.outcome() == Outcome.TIMEOUT).toList();
         var partitions = IntStream.range(0, 8).mapToObj(i -> new TopicPartition(TOPIC, i)).toList();
         var config = Map.<String, Object>of("bootstrap.servers", BROKER.getBrokersAsString(), "enable.auto.commit", false);
@@ -109,7 +109,7 @@ class FixtureIntegrationTest {
             probe.seekToEnd(partitions);
             long start = partitions.stream().mapToLong(probe::position).sum();
             for (var batch : List.of(all, all, timeouts)) {
-                var result = post("fixture-001/replay?timeoutsOnly=" + (batch == timeouts), 200);
+                var result = post("batch-001/replay?timeoutsOnly=" + (batch == timeouts), 200);
                 assertThat(result.get("acknowledged").asInt()).isEqualTo(batch.size());
                 assertThat(result.get("unconfirmed").asInt()).isZero();
                 var bytes = batch.stream().collect(toMap(e -> e.eventId(), e -> lines.get(all.indexOf(e))));

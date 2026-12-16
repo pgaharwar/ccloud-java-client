@@ -68,7 +68,7 @@ class ProducerIntegrationTest {
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    private static String fixture(String name) throws IOException {
+    private static String readResource(String name) throws IOException {
         return new ClassPathResource(name).getContentAsString(StandardCharsets.UTF_8);
     }
 
@@ -84,7 +84,7 @@ class ProducerIntegrationTest {
         var ref = post.at("/requestBody/content/application~1json/schema/$ref").asString();
         assertThat(ref).isEqualTo("#/components/schemas/BidRequestResultV1");
         var schema = api.at(ref.substring(1));
-        var sample = mapper.readTree(fixture("smoke-v1.json"));
+        var sample = mapper.readTree(readResource("smoke-v1.json"));
         assertThat(schema.path("example")).isEqualTo(sample);
         assertThat(schema.path("properties").propertyNames()).containsExactlyInAnyOrderElementsOf(sample.propertyNames());
         var required = sample.propertyNames().stream().filter(name -> !name.equals("run_id")).toList();
@@ -94,8 +94,8 @@ class ProducerIntegrationTest {
 
     @Test
     void sendsOnlyValidEventsWithAndWithoutRunId() throws Exception {
-        String smoke = fixture("smoke-v1.json");
-        String golden = fixture("smoke-v1.golden.json").stripTrailing();
+        String smoke = readResource("smoke-v1.json");
+        String golden = readResource("smoke-v1.golden.json").stripTrailing();
         var event = mapper.readValue(smoke, BidRequestResultV1.class);
         assertThat(mapper.writeValueAsString(event)).isEqualTo(golden);
         assertThat(mapper.readValue(golden, BidRequestResultV1.class)).isEqualTo(event);
@@ -139,7 +139,7 @@ class ProducerIntegrationTest {
     }
 
     private void checkInvalidRequests(ObjectNode valid) throws Exception {
-        for (var patch : mapper.readTree(fixture("invalid-fields.json"))) {
+        for (var patch : mapper.readTree(readResource("invalid-fields.json"))) {
             ObjectNode bad = valid.deepCopy();
             bad.setAll((ObjectNode) patch);
             assertRejected(bad.toString());
