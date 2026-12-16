@@ -7,8 +7,8 @@ import java.nio.file.Path;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.pgaharwar.rtb.batch.Fixture;
-import com.pgaharwar.rtb.batch.FixturePublisher;
+import com.pgaharwar.rtb.batch.Batch;
+import com.pgaharwar.rtb.batch.BatchPublisher;
 import com.pgaharwar.rtb.event.BidRequestResultV1.Outcome;
 import com.pgaharwar.rtb.publish.EventPublisher;
 import com.pgaharwar.rtb.publish.PublishReceipt;
@@ -35,14 +35,14 @@ public class BatchController {
     private final Path runs;
     private final JsonMapper json;
     private final Validator validator;
-    private final FixturePublisher sender;
+    private final BatchPublisher sender;
 
     public BatchController(@Value("${rtb.runs-directory:runs}") Path runs, JsonMapper json,
                            Validator validator, EventPublisher publisher) {
         this.runs = runs;
         this.json = json;
         this.validator = validator;
-        this.sender = new FixturePublisher(publisher);
+        this.sender = new BatchPublisher(publisher);
     }
 
     record Summary(@JsonProperty("run_id") String runId, int selected, long timeouts, int acknowledged,
@@ -51,38 +51,38 @@ public class BatchController {
     @Operation(summary = "Generate, save and publish a new batch. Use a fresh run ID.")
     @PostMapping
     public ResponseEntity<Summary> create(@PathVariable @Pattern(regexp = RUN_ID) String runId,
-            @RequestParam(defaultValue = "100") @Min(1) @Max(Fixture.MAX_SIZE) int size) throws IOException {
-        if (runId.equals("fixture-001") || runId.equals("smoke-001")) return ResponseEntity.status(409).build();
-        var fixture = Fixture.generate(runId, size);
+            @RequestParam(defaultValue = "100") @Min(1) @Max(Batch.MAX_SIZE) int size) throws IOException {
+        if (runId.equals("batch-001") || runId.equals("smoke-001")) return ResponseEntity.status(409).build();
+        var batch = Batch.generate(runId, size);
         try {
-            fixture.save(runs.resolve(runId), json);
+            batch.save(runs.resolve(runId), json);
         } catch (FileAlreadyExistsException exists) {
             return ResponseEntity.status(409).build();
         }
-        return publish(fixture, false);
+        return publish(batch, false);
     }
 
     @Operation(summary = "Republish saved events with their original IDs and payloads")
     @PostMapping("/replay")
     public ResponseEntity<Summary> replay(@PathVariable @Pattern(regexp = RUN_ID) String runId,
             @RequestParam(defaultValue = "false") boolean timeoutsOnly) throws IOException {
-        Path stem = runId.equals("fixture-001") ? Path.of("data/fixture-v1") : runs.resolve(runId);
+        Path stem = runId.equals("batch-001") ? Path.of("data/batch-v1") : runs.resolve(runId);
         try {
-            var fixture = Fixture.load(stem, json, validator);
-            if (!runId.equals(fixture.runId())) return ResponseEntity.status(409).build();
-            return publish(fixture, timeoutsOnly);
+            var batch = Batch.load(stem, json, validator);
+            if (!runId.equals(batch.runId())) return ResponseEntity.status(409).build();
+            return publish(batch, timeoutsOnly);
         } catch (NoSuchFileException missing) {
             return ResponseEntity.notFound().build();
         }
     }
 
-    private ResponseEntity<Summary> publish(Fixture fixture, boolean timeoutsOnly) {
-        var events = fixture.events();
+    private ResponseEntity<Summary> publish(Batch batch, boolean timeoutsOnly) {
+        var events = batch.events();
         var timeouts = events.stream().filter(e -> e.outcome() == Outcome.TIMEOUT).toList();
         var selected = timeoutsOnly ? timeouts : events;
         var result = sender.send(selected);
         var offsets = result.receipts().stream().collect(toMap(PublishReceipt::partition, PublishReceipt::offset, Math::max));
-        var summary = new Summary(fixture.runId(), selected.size(), timeouts.size(), result.receipts().size(),
+        var summary = new Summary(batch.runId(), selected.size(), timeouts.size(), result.receipts().size(),
                 result.unconfirmed().size(), result.unsent(), offsets);
         return ResponseEntity.status(summary.acknowledged() == selected.size() ? 200 : 503).body(summary);
     }

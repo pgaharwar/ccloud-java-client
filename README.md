@@ -112,8 +112,9 @@ choose a fresh run ID, for example `demo-001`. Execute the following requests in
   2026-12-15 18:00 UTC and advance two seconds per event.
 - Run IDs allow 1–40 lowercase letters, digits or hyphens. Java saves payloads and a checksum
   manifest under `runs/` before publishing. Existing or reserved IDs return 409 on creation.
-  Replay reads these files, including after a restart. Keep them for the demo. For the checked-in
-  [100-event example](data/fixture-v1.ndjson), use replay with `fixture-001` from the project root.
+  Replay reads these files, including after a restart. Keep them for the demo. To send the [saved batch](data/batch-v1.ndjson)
+  use `POST /api/v1/batches/batch-001/replay` from the project root. The ID `batch-001` is
+  reserved for this sample. Use a fresh run ID for generated batches.
 - Java checks broker receipts and returns counts plus the highest acknowledged offset per partition.
   A 503 reports unconfirmed and unsent counts. An unconfirmed send may still reach Kafka.
   A timeout-only replay with zero matches sends nothing.

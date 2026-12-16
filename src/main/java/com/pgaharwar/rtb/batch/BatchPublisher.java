@@ -12,7 +12,7 @@ import com.pgaharwar.rtb.publish.PublishReceipt;
 
 import static com.pgaharwar.rtb.publish.ProducerConfiguration.TOPIC;
 
-public record FixturePublisher(EventPublisher publisher) {
+public record BatchPublisher(EventPublisher publisher) {
     private static final int WINDOW = 16;
 
     public record Result(List<PublishReceipt> receipts, List<String> unconfirmed, int unsent) {}
